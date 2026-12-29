@@ -1,0 +1,218 @@
+{
+    "sa_format_version": "2.0",
+    "id": "b69d8f9e-7d5c-d553-c954-746c2431b8af",
+    "name": "Copper Glaze",
+    "icon": "lightflow:material",
+    "isCustom": true,
+    "enableShadows": false,
+    "supportsScreenSpaceReflections": false,
+    "screenAccess": "none",
+    "vertex": "varying vec2 vUvPaint;\nvarying vec3 vNormalPaint;\nvoid main() {\n    vUvPaint = uv;\n    vNormalPaint = normalize(normal);\n    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);\n}\n",
+    "fragment": "uniform vec2 TEXTURE_SIZE;\nuniform sampler2D map;\nuniform sampler2D uCleanCopperMap;\nuniform sampler2D uOxidizedCopperMap;\nuniform vec3 uCopper, uBlueGreen, uDark;\nuniform float uOxide, uSteps, uGrain, uCopperTilePixels, uPaletteTint;\nvarying vec2 vUvPaint;\nvarying vec3 vNormalPaint;\n\n// Sinks only to integer object UV texels. No world-space or screen-space noise.\nfloat pixelHash(vec2 p) {\n    return mod(dot(p, vec2(37.0, 79.0)) + mod(p.x*p.y*13.0, 97.0), 251.0) / 251.0;\n}\nfloat patchField(vec2 texel, float width) {\n    vec2 pos = (texel + vec2(.5)) / width;\n    vec2 tile = floor(pos), f = fract(pos);\n    vec2 t = f*f*(3.0-2.0*f);\n    return mix(\n        mix(pixelHash(tile+vec2(17.,43.)), pixelHash(tile+vec2(18.,43.)), t.x),\n        mix(pixelHash(tile+vec2(17.,44.)), pixelHash(tile+vec2(18.,44.)), t.x),\n        t.y\n    );\n}\nvec3 tileOrPigment(vec4 copperTile, vec3 pigment) {\n    // An empty optional sampler binds transparent black (a neutral default tile\n    // is also treated as absent); metal colors are never sourced from the object map.\n    float peak = max(copperTile.r, max(copperTile.g,copperTile.b));\n    float low = min(copperTile.r, min(copperTile.g,copperTile.b));\n    float useTile = step(.01, peak-low)*step(.5,copperTile.a);\n    vec3 vals = vec3(.21,.72,.07);\n    vec3 tintedTile = pigment * clamp(dot(copperTile.rgb,vals)/max(dot(pigment,vals),.09),.40,1.70);\n    vec3 coloration = mix(copperTile.rgb,tintedTile,clamp(uPaletteTint,0.0,1.0));\n    return mix(pigment,coloration,useTile);\n}\nvoid main() {\n    vec2 size = max(TEXTURE_SIZE, vec2(1.0));\n    vec2 texel = clamp(floor(vUvPaint * size), vec2(0.0), size-vec2(1.0));\n    vec2 uvCenter = (texel + vec2(.5)) / size;\n    vec4 source = vec4(.73,.73,.73,1.0);\n#ifdef USE_MAP\n    source = texture2D(map, uvCenter);\n#endif\n    vec2 tileSize = vec2(clamp(floor(uCopperTilePixels+.5), 4.0, 128.0));\n    vec2 tileUV = (mod(texel, tileSize) + vec2(.5)) / tileSize;\n    vec3 clean = tileOrPigment(texture2D(uCleanCopperMap, tileUV), uCopper);\n    vec3 oxide = tileOrPigment(texture2D(uOxidizedCopperMap, tileUV), uBlueGreen);\n\n    float edge = .70*patchField(texel,6.0) + .30*patchField(texel+vec2(22.,57.),3.0);\n    edge += (pixelHash(texel+vec2(73.,11.))-.50)*min(.34, clamp(uGrain,0.0,1.0)*.43);\n    edge = clamp(.50 + (edge-.50)*1.34,.025,.975);\n    float isOxidized = step(edge, clamp(uOxide,0.0,1.0));\n    vec3 metal = mix(clean, oxide, isOxidized);\n\n    // Original paint controls value and opacity. Metal only supplies the palette.\n    float paintedValue = dot(source.rgb, vec3(.21,.72,.07));\n    float detail = smoothstep(.09,.73,paintedValue);\n    float raised = clamp(.53+.42*dot(normalize(vNormalPaint),normalize(vec3(-.55,.72,.54))),.0,.999);\n    float steps = max(2.0,floor(uSteps+.5));\n    float lightBand = min(floor(raised*steps)/(steps-1.0),1.0);\n    vec3 patinaColor = metal*(.62+.38*lightBand);\n    vec3 color = mix(uDark*.73, patinaColor, detail);\n    gl_FragColor = vec4(clamp(color,0.0,1.0),source.a);\n}\n\n",
+    "uniforms": {
+        "uCopper": {
+            "type": "vec3",
+            "expose": true,
+            "hexValue": "#c77f56",
+            "is_color": true,
+            "translations": {
+                "en": "Copper"
+            },
+            "description": "The bare copper color. Used as the fallback or mixed into the texture with Palette tint.",
+            "group": "Palette",
+            "advanced": false,
+            "value": {
+                "x": 0.7803921568627451,
+                "y": 0.4980392156862745,
+                "z": 0.33725490196078434
+            }
+        },
+        "uBlueGreen": {
+            "type": "vec3",
+            "expose": true,
+            "hexValue": "#567e73",
+            "is_color": true,
+            "translations": {
+                "en": "Patina color"
+            },
+            "description": "The oxidized copper color. Used as the fallback or mixed into the texture with Palette tint.",
+            "group": "Palette",
+            "advanced": false,
+            "value": {
+                "x": 0.33725490196078434,
+                "y": 0.49411764705882355,
+                "z": 0.45098039215686275
+            }
+        },
+        "uDark": {
+            "type": "vec3",
+            "expose": true,
+            "hexValue": "#302d3e",
+            "is_color": true,
+            "translations": {
+                "en": "Mottled shade"
+            },
+            "description": "Color in the least-lit region.",
+            "group": "Palette",
+            "advanced": false,
+            "value": {
+                "x": 0.18823529411764706,
+                "y": 0.17647058823529413,
+                "z": 0.24313725490196078
+            }
+        },
+        "uOxide": {
+            "type": "float",
+            "expose": true,
+            "min": 0,
+            "max": 1,
+            "step": 0.025,
+            "allow_higher": false,
+            "allow_lower": false,
+            "translations": {
+                "en": "Patina"
+            },
+            "description": "Moves the patina threshold. Oxidation always begins and ends on whole source UV texels.",
+            "group": "Finish",
+            "advanced": false,
+            "value": 0.43
+        },
+        "uSteps": {
+            "type": "float",
+            "expose": true,
+            "min": 2,
+            "max": 9,
+            "step": 1,
+            "allow_higher": false,
+            "allow_lower": false,
+            "translations": {
+                "en": "Tone steps"
+            },
+            "description": "Controls the number of painted light bands.",
+            "group": "Finish",
+            "advanced": false,
+            "value": 6
+        },
+        "uGrain": {
+            "type": "float",
+            "expose": true,
+            "min": 0,
+            "max": 1,
+            "step": 0.05,
+            "allow_higher": false,
+            "allow_lower": false,
+            "translations": {
+                "en": "Edge breakup"
+            },
+            "description": "Varies the edge texel by texel without smoothing or moving it between pixels.",
+            "group": "Finish",
+            "advanced": false,
+            "value": 0.28
+        },
+        "AFFECTED_BY_LIGHT": {
+            "type": "bool",
+            "expose": true,
+            "advanced": false,
+            "value": true
+        },
+        "uSAAlphaMode": {
+            "type": "int",
+            "expose": true,
+            "group": "surface",
+            "min": 0,
+            "max": 4,
+            "options": {
+                "0": "shader_architect.enum.alpha_auto",
+                "1": "shader_architect.enum.alpha_opaque",
+                "2": "shader_architect.enum.alpha_mask",
+                "3": "shader_architect.enum.alpha_blend",
+                "4": "shader_architect.enum.alpha_additive"
+            },
+            "advanced": false,
+            "value": 0
+        },
+        "uSAOpacity": {
+            "type": "float",
+            "expose": true,
+            "group": "surface",
+            "min": 0,
+            "max": 1,
+            "step": 0.01,
+            "allow_higher": false,
+            "allow_lower": false,
+            "advanced": false,
+            "value": 1
+        },
+        "map": {
+            "type": "sampler2D",
+            "expose": true,
+            "repeat": false,
+            "advanced": false,
+            "value": null
+        },
+        "TEXTURE_SIZE": {
+            "type": "vec2",
+            "expose": false,
+            "value": {
+                "x": 16,
+                "y": 16
+            }
+        },
+        "uCleanCopperMap": {
+            "type": "sampler2D",
+            "expose": true,
+            "advanced": false,
+            "translations": {
+                "en": "Clean copper"
+            },
+            "description": "Optional matching copper tile. Leave empty to use the Copper color.",
+            "value": null,
+            "group": "Finish",
+            "repeat": false
+        },
+        "uOxidizedCopperMap": {
+            "type": "sampler2D",
+            "expose": true,
+            "advanced": false,
+            "translations": {
+                "en": "Oxidized copper"
+            },
+            "description": "Optional matching oxidized copper tile. Leave empty to use Patina color.",
+            "value": null,
+            "group": "Finish",
+            "repeat": false
+        },
+        "uCopperTilePixels": {
+            "type": "float",
+            "expose": true,
+            "advanced": false,
+            "translations": {
+                "en": "Copper tile pixels"
+            },
+            "description": "The width and height in texels of both optional square copper tiles.",
+            "value": 16,
+            "group": "Finish",
+            "min": 4,
+            "max": 128,
+            "step": 1,
+            "allow_higher": false,
+            "allow_lower": false
+        },
+        "uPaletteTint": {
+            "type": "float",
+            "expose": true,
+            "advanced": false,
+            "translations": {
+                "en": "Palette tint"
+            },
+            "description": "Blend the Copper and Patina colors into the assigned tiles. Zero keeps the pack colors.",
+            "value": 0,
+            "group": "Finish",
+            "min": 0,
+            "max": 1,
+            "step": 0.025,
+            "allow_higher": false,
+            "allow_lower": false
+        }
+    }
+}
